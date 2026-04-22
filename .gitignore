@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+.venv/
+venv/
+env/
+__pycache__/
+*.pyc
+
+# Build outputs
+dist/
+build/
+.next/
+
+# IDE settings
+.vscode/
+.idea/
+.DS_Store
+
+# Database
+server/db.sqlite
+database/*.sqlite
+
+# Environment variables
+.env
+.env.local
+
+# Server
+server/uploads/*
+!server/uploads/.gitkeep
+
+# Flutter
+mobile/.flutter-plugins
+mobile/.flutter-plugins-dependencies
+mobile/.dart_tool/
+mobile/build/
