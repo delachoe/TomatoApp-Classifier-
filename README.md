@@ -1,56 +1,57 @@
-# TomatoCare - AI Tomato Disease Detection App
+# 🍅 TomatoCare: Advanced Disease Diagnostic Ecosystem
 
-A modern, responsive web application designed to help farmers monitor tomato plants and detect early blight using AI.
+TomatoCare is a production-grade microservice ecosystem designed to empower farmers with AI-driven crop diagnostics. By combining computer vision, natural language processing, and mobile payments, it provides a full-spectrum solution for tomato health management.
 
-## 🚀 Features
+## 🏗 Ecosystem Architecture
 
-- **Pricing Packages**: Free, Silver, and Gold tiers with varying features.
-- **AI Diagnostics**: Upload leaf images for instant classification.
-- **Treatment Plans**: Gold users receive specific recommendations and chemical lists.
-- **Dual Dashboards**: 
-  - **User**: Personal analytics, scan history, and profile management.
-  - **Admin**: System-wide statistics, user management, and infrastructure monitoring.
-- **Responsive Design**: High-end UI built with Tailwind CSS and Framer Motion.
+The project is built as a **distributed system** of specialized microservices:
 
-## 🛠️ Tech Stack
+```mermaid
+graph TD
+    User((Farmer)) --> Mobile[Mobile App - Flutter]
+    User --> Web[Web App - React]
+    Mobile --> Backend[Shared Backend - Node.js]
+    Web --> Backend
+    Backend --> DB[(SQLite Database)]
+    Backend --> AIService[AI Service - Python/TensorFlow]
+    Backend --> Chatbot[Chatbot Service - Python/Gemini]
+    Backend --> EcoCash[EcoCash API]
+```
 
-- **Frontend**: React 18, Vite, Tailwind CSS, Recharts, Lucide Icons.
-- **Mock Backend**: Simulated API layer with `src/services/api.js`.
-- **Database**: PostgreSQL Schema (found in `/database`).
+### 1. [Shared Backend (Node.js/Express)](./server/README.md)
+The central orchestrator. Handles Auth, DB, Payments, and API Proxying.
 
-## 📋 Prerequisites
+### 2. [AI Diagnostic Service (Python/Flask)](./ai_service/README.md)
+The brain of the system. Performs visual validation and disease classification using Ensemble ML.
 
-- **Node.js** (v18 or higher)
-- **npm** or **yarn**
+### 3. [Chatbot Service (Python/Flask)](./chatbot_service/README.md)
+The agricultural expert. Generates organic treatment plans using LLMs (Google Gemini).
 
-## 🏃 How to Run
+### 4. [Mobile Application (Flutter)](./mobile/README.md)
+The field interface. Optimized for fast scanning and payment on-the-go.
 
-1. **Install Dependencies**:
-   ```bash
-   npm install
-   ```
+### 5. [Web Application (React/Vite)](./src/README.md)
+The management dashboard for detailed analysis and history tracking.
 
-2. **Start Development Server**:
-   ```bash
-   npm run dev
-   ```
+---
 
-3. **Access the App**:
-   Open your browser and navigate to `http://localhost:5173`.
+## 🚀 Key Production Features
 
-## 🧪 Test Accounts
+### 🛡 Security
+- **JWT Authentication**: All inter-service and client-server communication is secured.
+- **Data Protection**: Passwords are hashed with BCrypt; images are sanitized before processing.
+- **Gatekeeping**: The `AdvancedTomatoValidator` prevents non-agricultural data from entering the diagnostic pipeline.
 
-Use any password to log in.
+### 📈 Scalability & Performance
+- **Microservices**: Each service can be scaled independently based on load (e.g., more AI workers for scan-heavy periods).
+- **Statelessness**: Services do not store local state, making them ideal for Kubernetes clusters.
+- **Caching**: Frequently used results are cached in the database to reduce redundant AI compute.
 
-| Account Type | Email | Features |
-|--------------|-------|----------|
-| **Admin** | `admin@tomato.com` | Full stats and user management |
-| **Gold** | `gold@tomato.com` | Full diagnostics + treatments |
-| **Silver** | `silver@tomato.com` | Basic diagnostics (Health only) |
-| **Free** | `free@tomato.com` | 21-day trial with basic features |
+---
 
-## 🗄️ Database
+## 📖 Lifecycle & Documentation
+- **[User Manual](./docs/USER_MANUAL.md)**: A complete guide on how to use the TomatoCare application features.
+- **[Project Lifecycle Guide](./docs/architecture/LIFECYCLE.md)**: A deep dive into the Software Development Lifecycle (SDLC), Containerization, and Orchestration.
 
-The database structure is located in the `database/` folder:
-- `schema.sql`: Full table definitions and relationships.
-- `seed.sql`: Sample data for testing.
+---
+*Created as part of the TomatoCare Project Mastery Mission*

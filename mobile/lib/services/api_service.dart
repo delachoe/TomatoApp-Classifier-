@@ -2,10 +2,11 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../models/app_models.dart';
+import '../utils/constants.dart';
 
 class ApiService {
   // Use your computer's local IP for physical phone connectivity
-  static const String baseUrl = "http://192.168.137.1:3000/api";
+  static const String baseUrl = AppConstants.baseUrl;
 
   // Authentication
   Future<User> login(String email, String password) async {
@@ -85,7 +86,7 @@ class ApiService {
             prediction: prediction['class_name'] ?? prediction['status'] ?? "Unknown",
             confidence: "${(confValue * 100).toStringAsFixed(1)}%",
             timestamp: DateTime.now().toIso8601String(),
-            imageUrl: data['image_url'],
+            imageUrl: data['imageUrl'] != null ? baseUrl.replaceAll('/api', '') + data['imageUrl'] : null,
           );
         } else {
           throw Exception(data['message'] ?? "Unknown API Error");
@@ -120,7 +121,7 @@ class ApiService {
         timestamp: DateTime.now().toIso8601String(),
         treatment: data['treatment'],
         chemicals: data['chemicals'] != null ? List<String>.from(data['chemicals']) : null,
-        imageUrl: data['image'],
+        imageUrl: data['imageUrl'] != null ? baseUrl.replaceAll('/api', '') + data['imageUrl'] : null,
       );
     } else {
       throw Exception("Failed to fetch results");
@@ -153,7 +154,13 @@ class ApiService {
     final response = await http.get(Uri.parse("$baseUrl/user/$userId/history"));
     if (response.statusCode == 200) {
       final List<dynamic> data = jsonDecode(response.body);
-      return data.map((e) => UploadHistory.fromJson(e)).toList();
+      return data.map((e) {
+        // Prepend host to relative image path if present
+        if (e['imageUrl'] != null && !e['imageUrl'].toString().startsWith('http')) {
+          e['imageUrl'] = baseUrl.replaceAll('/api', '') + e['imageUrl'].toString();
+        }
+        return UploadHistory.fromJson(e);
+      }).toList();
     } else {
       throw Exception("Failed to fetch user history");
     }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import '../utils/constants.dart';
 
 class ChatBotModal extends StatefulWidget {
   final int? userId;
@@ -45,7 +46,7 @@ class _ChatBotModalState extends State<ChatBotModal> {
     try {
       // Chatbot is now proxied through the main backend on port 3000.
       final response = await http.post(
-        Uri.parse('http://192.168.137.1:3000/api/chat'),
+        Uri.parse('${AppConstants.baseUrl}/chat'),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
           'user_id': widget.userId?.toString() ?? 'anonymous',

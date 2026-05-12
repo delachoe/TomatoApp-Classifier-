@@ -1,0 +1,63 @@
+services:
+  # 1. PostgreSQL Database
+  db:
+    image: postgres:15-alpine
+    container_name: tomatocare_db
+    restart: always
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: password123
+      POSTGRES_DB: tomatocare
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  # 2. AI Diagnostic Service
+  ai_service:
+    build: ./ai_service
+    container_name: tomatocare_ai
+    restart: always
+    ports:
+      - "5000:5000"
+    environment:
+      - FLASK_ENV=production
+    depends_on:
+      - db
+
+  # 3. Chatbot Service
+  chatbot_service:
+    build: ./chatbot_service
+    container_name: tomatocare_chatbot
+    restart: always
+    ports:
+      - "5001:5001"
+    env_file:
+      - ./chatbot_service/.env
+    depends_on:
+      - db
+
+  # 4. Shared Backend Orchestrator
+  backend:
+    build: ./server
+    container_name: tomatocare_backend
+    restart: always
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - DB_TYPE=postgres
+      - DB_HOST=db
+      - DB_PORT=5432
+      - DB_USER=admin
+      - DB_PASS=password123
+      - DB_NAME=tomatocare
+      - AI_SERVICE_URL=http://ai_service:5000
+      - CHATBOT_SERVICE_URL=http://chatbot_service:5001
+    depends_on:
+      - db
+      - ai_service
+      - chatbot_service
+
+volumes:
+  postgres_data:

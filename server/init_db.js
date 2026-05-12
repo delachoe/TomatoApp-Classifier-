@@ -1,62 +1,95 @@
-const { Pool } = require('pg');
-const fs = require('fs');
-const path = require('path');
-require('dotenv').config();
+const db = require('./db');
+const bcrypt = require('bcryptjs');
 
-// First connection to default 'postgres' database to create the new database
-const pool1 = new Pool({
-  user: process.env.DB_USER,
-  host: process.env.DB_HOST,
-  database: 'postgres', // default DB
-  password: process.env.DB_PASSWORD,
-  port: process.env.DB_PORT || 5432,
-});
+/**
+ * DATABASE INITIALIZATION SCRIPT
+ * Creates the necessary tables for the TomatoCare ecosystem.
+ * Optimized for PostgreSQL.
+ */
 
-async function initDB() {
-  try {
-    console.log("Creating database tomatocare...");
-    await pool1.query('CREATE DATABASE tomatocare');
-    console.log("Database created.");
-  } catch (e) {
-    if (e.code === '42P04') {
-      console.log("Database already exists. Proceeding...");
-    } else {
-      console.error("Error creating database:", e.message);
-      process.exit(1);
-    }
-  } finally {
-    await pool1.end();
-  }
-
-  // Second connection to the newly created 'tomatocare' database
-  const pool2 = new Pool({
-    user: process.env.DB_USER,
-    host: process.env.DB_HOST,
-    database: 'tomatocare',
-    password: process.env.DB_PASSWORD,
-    port: process.env.DB_PORT || 5432,
-  });
+const initDb = async () => {
+  console.log("🚀 Initializing Production Database Schema...");
 
   try {
-    const schemaPath = path.join(__dirname, '../database/schema.sql');
-    const seedPath = path.join(__dirname, '../database/seed.sql');
+    // 1. Users Table
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS users (
+        id SERIAL PRIMARY KEY,
+        username TEXT UNIQUE NOT NULL,
+        email TEXT UNIQUE NOT NULL,
+        password TEXT NOT NULL,
+        role TEXT DEFAULT 'user',
+        package TEXT DEFAULT 'free',
+        payment_status TEXT DEFAULT 'pending',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
 
-    console.log("Applying schema...");
-    const schemaSql = fs.readFileSync(schemaPath, 'utf8');
-    await pool2.query(schemaSql);
-    console.log("Schema applied.");
+    // 2. Pricing Plans Table
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS pricing_plans (
+        id SERIAL PRIMARY KEY,
+        package_name TEXT UNIQUE NOT NULL,
+        price DECIMAL(10,2) NOT NULL,
+        features TEXT,
+        last_updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
 
-    console.log("Applying seeds...");
-    const seedSql = fs.readFileSync(seedPath, 'utf8');
-    await pool2.query(seedSql);
-    console.log("Seeds applied.");
+    // 3. Uploads / Diagnostics Table
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS uploads (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER REFERENCES users(id),
+        image_path TEXT NOT NULL,
+        prediction TEXT,
+        confidence DECIMAL(5,4),
+        treatment_plan TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
 
-    console.log("Database initialization complete!");
-  } catch (e) {
-    console.error("Error running scripts:", e.message);
-  } finally {
-    await pool2.end();
+    // 4. Payments Table
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS payments (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER REFERENCES users(id),
+        package_type TEXT NOT NULL,
+        amount DECIMAL(10,2) NOT NULL,
+        status TEXT DEFAULT 'pending',
+        transaction_id TEXT UNIQUE,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+
+    // Seed Initial Data
+    console.log("🌱 Seeding default data...");
+    
+    // Seed Pricing
+    await db.query(`
+      INSERT INTO pricing_plans (package_name, price, features)
+      VALUES 
+        ('free', 0.00, 'Basic diagnosis'),
+        ('silver', 4.50, 'Priority diagnosis + AI Chat'),
+        ('gold', 6.00, 'Full disease history + Expert plans')
+      ON CONFLICT (package_name) DO NOTHING
+    `);
+
+    // Seed Admin User (Admin / password123)
+    const adminHash = await bcrypt.hash('password123', 10);
+    await db.query(`
+      INSERT INTO users (username, email, password, role, package)
+      VALUES ('Admin', 'admin@tomatocare.com', $1, 'admin', 'gold')
+      ON CONFLICT (email) DO NOTHING
+    `, [adminHash]);
+
+    console.log("✅ Database Schema Initialized Successfully!");
+    process.exit(0);
+  } catch (err) {
+    console.error("❌ Database Initialization Failed:");
+    console.error(err.message);
+    process.exit(1);
   }
-}
+};
 
-initDB();
+initDb();

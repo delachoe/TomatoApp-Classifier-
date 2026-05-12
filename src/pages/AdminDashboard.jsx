@@ -72,6 +72,18 @@ const AdminDashboard = () => {
     }
   };
 
+  const handleDeleteUpload = async (uploadId) => {
+    if (window.confirm('Delete this upload permanently from the system?')) {
+      try {
+        await api.deleteUpload(user.id, uploadId);
+        setSelectedUpload(null);
+        fetchData();
+      } catch (err) {
+        alert("Delete failed: " + err.message);
+      }
+    }
+  };
+
   // Reset password removed for security
 
   const handleCreateUser = async (userData) => {
@@ -277,7 +289,7 @@ const AdminDashboard = () => {
               {uploads.map(up => (
                 <div key={up.id} className="bg-white rounded-3xl overflow-hidden border border-gray-100 shadow-sm hover:shadow-xl transition-all group">
                   <div className="relative h-48">
-                    <img src={up.image_url} alt="Scan" className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" />
+                    <img src={up.imageUrl} alt="Scan" className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" />
                     <div className="absolute top-2 right-2 px-3 py-1 bg-black/60 backdrop-blur-md rounded-full text-[10px] text-white font-bold">
                       {up.classification_result}
                     </div>
@@ -294,7 +306,10 @@ const AdminDashboard = () => {
                        >
                          <Search size={14} /> <span>Inspect</span>
                        </button>
-                       <button className="p-2 border border-red-100 text-red-400 hover:bg-red-50 rounded-xl">
+                       <button 
+                         onClick={() => handleDeleteUpload(up.id)}
+                         className="p-2 border border-red-100 text-red-400 hover:bg-red-50 rounded-xl transition-colors"
+                       >
                          <Trash size={16} />
                        </button>
                     </div>
@@ -404,7 +419,7 @@ const AdminDashboard = () => {
             {/* Left: Image Container */}
             <div className="flex-1 bg-slate-100 relative group overflow-hidden flex items-center justify-center p-8">
               <img 
-                src={selectedUpload.image_url} 
+                src={selectedUpload.imageUrl} 
                 alt="Enlarged Scan" 
                 className="max-w-full max-h-full object-contain rounded-2xl shadow-lg border-4 border-white"
               />
@@ -452,7 +467,7 @@ const AdminDashboard = () => {
 
               <div className="pt-8 space-y-3 mt-auto">
                 <a 
-                  href={selectedUpload.image_url} 
+                  href={selectedUpload.imageUrl} 
                   download 
                   target="_blank" 
                   rel="noreferrer"
@@ -461,8 +476,12 @@ const AdminDashboard = () => {
                   <Upload size={18} />
                   <span className="font-bold">Download for Dataset</span>
                 </a>
-                <button className="w-full py-4 text-xs font-bold text-gray-400 hover:text-red-500 transition-colors">
-                  Flag as Inaccurate
+                <button 
+                  onClick={() => handleDeleteUpload(selectedUpload.id)}
+                  className="w-full py-4 text-xs font-bold text-red-400 hover:text-red-600 transition-colors flex items-center justify-center space-x-2"
+                >
+                  <Trash size={14} />
+                  <span>Delete Permanently</span>
                 </button>
               </div>
             </div>

@@ -1,7 +1,7 @@
 // Integrated API Service Layer
 // Communicates with the shared Node.js backend (server/index.js)
 
-const BASE_URL = 'http://localhost:3000/api';
+const BASE_URL = '/api';
 
 export const api = {
   // Authentication
@@ -83,6 +83,15 @@ export const api = {
       headers: { 'x-user-id': adminId }
     });
     if (!response.ok) throw new Error('Failed to fetch uploads');
+    return response.json();
+  },
+
+  deleteUpload: async (adminId, uploadId) => {
+    const response = await fetch(`${BASE_URL}/admin/uploads/${uploadId}`, {
+      method: 'DELETE',
+      headers: { 'x-user-id': adminId }
+    });
+    if (!response.ok) throw new Error('Failed to delete upload');
     return response.json();
   },
 

@@ -52,12 +52,12 @@ class ClassificationResult {
   factory ClassificationResult.fromJson(Map<String, dynamic> json) {
     return ClassificationResult(
       id: json['id'] is int ? json['id'] : int.tryParse(json['id'].toString()) ?? 0,
-      prediction: json['prediction'] ?? json['status'] ?? 'Unknown',
+      prediction: json['prediction'] ?? json['status'] ?? json['result'] ?? 'Unknown',
       confidence: json['confidence'] ?? '0.0%',
-      timestamp: json['timestamp'] ?? DateTime.now().toIso8601String(),
+      timestamp: json['timestamp'] ?? json['date'] ?? json['created_at'] ?? DateTime.now().toIso8601String(),
       treatment: json['treatment'],
       chemicals: json['chemicals'] != null ? List<String>.from(json['chemicals']) : null,
-      imageUrl: json['image_url'] ?? json['image'],
+      imageUrl: json['imageUrl'] ?? json['image_url'] ?? json['image'],
     );
   }
 }
@@ -205,10 +205,10 @@ class UploadHistory {
   factory UploadHistory.fromJson(Map<String, dynamic> json) {
     return UploadHistory(
       id: json['id'] is int ? json['id'] : int.tryParse(json['id'].toString()) ?? 0,
-      result: json['classification_result'] ?? json['prediction'] ?? json['status'] ?? 'Unknown',
-      confidence: json['confidence_score'] != null ? "${(double.parse(json['confidence_score'].toString()) * 100).toStringAsFixed(1)}%" : '0.0%',
-      date: json['created_at'] ?? DateTime.now().toIso8601String(),
-      imageUrl: json['image_url'],
+      result: json['result'] ?? json['classification_result'] ?? json['prediction'] ?? 'Unknown',
+      confidence: json['confidence'] ?? (json['confidence_score'] != null ? "${(double.parse(json['confidence_score'].toString()) * 100).toStringAsFixed(1)}%" : '0.0%'),
+      date: json['date'] ?? json['created_at'] ?? DateTime.now().toIso8601String(),
+      imageUrl: json['imageUrl'] ?? json['image_url'],
     );
   }
 }

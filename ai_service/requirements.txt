@@ -1,0 +1,7 @@
+flask
+numpy
+pillow
+joblib
+tensorflow-cpu
+scikit-learn
+gunicorn

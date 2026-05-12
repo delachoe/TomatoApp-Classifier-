@@ -12,6 +12,7 @@ const UserHome = () => {
   const [selectedImage, setSelectedImage] = useState(null);
   const [selectedFile, setSelectedFile] = useState(null);
   const [uploading, setUploading] = useState(false);
+  const [uploadStep, setUploadStep] = useState("validating"); // validating, analyzing
   const [showErrorModal, setShowErrorModal] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const navigate = useNavigate();
@@ -44,12 +45,19 @@ const UserHome = () => {
     if (!selectedFile) return;
     
     setUploading(true);
+    setUploadStep("identifying");
+    
     try {
       const formData = new FormData();
       formData.append('image', selectedFile);
       formData.append('userId', user.id);
 
       const result = await api.uploadImage(formData);
+      
+      // If we got here, it passed validation
+      setUploadStep("analyzing");
+      await new Promise(resolve => setTimeout(resolve, 600));
+      
       if (result && result.id) {
         navigate(`/results/${result.id}`);
       } else {
@@ -57,9 +65,16 @@ const UserHome = () => {
       }
     } catch (error) {
       console.error("Upload failed", error);
-      // Check if it's a validation error (400)
-      if (error.response?.status === 400 || error.message.includes("tomato")) {
-        setErrorMessage(error.response?.data?.message || error.message);
+      
+      // 🟢 FIX: Handle 400 validation errors from fetch-based API
+      // Our API service throws Error(data.message) for non-ok responses.
+      // We check for keywords that indicate a tomato validator rejection.
+      const isValidationError = error.message.toLowerCase().includes("tomato") || 
+                              error.message.toLowerCase().includes("crop") ||
+                              error.message.toLowerCase().includes("detected");
+
+      if (isValidationError) {
+        setErrorMessage(error.message);
         setIsModalOpen(false); // Close upload modal
         setShowErrorModal(true); // Show error modal
       } else {
@@ -210,7 +225,7 @@ const UserHome = () => {
                     {uploading ? (
                       <>
                         <Loader2 className="animate-spin mr-2" />
-                        Analyzing with AI...
+                        {uploadStep === "identifying" ? "Identifying Crop..." : "Analyzing Health..."}
                       </>
                     ) : (
                       'Analyze Image'

@@ -37,29 +37,31 @@ app = Flask(__name__)
 # ADVANCED TOMATO VALIDATOR
 # ============================================
 class AdvancedTomatoValidator:
-    """Uses ImageNet classification and Color Analysis to reject onions/potatoes while allowing tomatoes"""
+    """Uses ImageNet classification and Color Analysis to reject non-crop images"""
     
     def __init__(self):
         print("Initializing Advanced Tomato Validator...")
         self.model = MobileNetV2(weights='imagenet')
-        # Keywords that suggest a tomato or plant
-        self.tomato_keywords = [
-            'tomato', 'cherry_tomato', 'bell_pepper', 'greenhouse', 
-            'picket_fence', 'pot', 'leaf', 'vegetable'
+        # Keywords that strongly suggest a tomato crop or plant
+        # Extremely broad categories to ensure no real tomatoes are blocked
+        self.accepted_categories = [
+            'tomato', 'cherry_tomato', 'leaf', 'vegetable', 'plant', 'flora',
+            'fruit', 'berry', 'orange', 'hip', 'pepper', 'pome', 'apple',
+            'persimmon', 'pomegranate', 'strawberry', 'fig', 'lemon', 'lime',
+            'buckeye', 'potted_plant', 'greenhouse', 'croquet_ball', 'ping-pong_ball',
+            'pot', 'vase', 'head_cabbage', 'broccoli', 'cauliflower', 'zucchini',
+            'cucumber', 'pickle', 'artichoke', 'bell_pepper', 'chili', 'mushroom',
+            'fungus', 'corn', 'ear', 'pod', 'seed', 'pulp', 'rind', 'skin', 'flower',
+            'blossom', 'petal', 'bud', 'shoot', 'sprout', 'stalk', 'stem', 'root'
         ]
-        # Common shapes that tomatoes might be confused with (allowed if color matches)
-        self.ambiguous_shapes = [
-            'croquet_ball', 'ping-pong_ball', 'buckeye', 'pomegranate', 
-            'persimmon', 'hip', 'strawberry', ' Granny_Smith', 'fig', 'custard_apple',
-            'vase', 'acorn', 'butternut_squash', 'balloon'
-        ]
-        # Explicitly rejected non-crop items (Strong rejection)
+        # Explicitly rejected non-crop items (Strict rejection)
         self.hard_rejections = [
-            'onion', 'garlic', 'leek', 'chive', 'shallot', 'scallion',
-            'broccoli', 'cauliflower', 'cabbage', 'artichoke',
-            'pineapple', 'banana', 'corn', 'mushroom', 'earthstar', 
-            'toilet_seat', 'analog_clock', 'centipede',
-            'french_loaf', 'dough', 'bread', 'bun', 'potato', 'meat_loaf', 'potpie'
+            'clothing', 'person', 'car', 'building', 'animal', 'furniture', 
+            'electronic', 'tool', 'diaper', 'power_drill', 'bath_towel', 'racket',
+            'binder', 'wallet', 'clock', 'matchstick', 'envelope', 'nipple', 'maraca',
+            'toy', 'game', 'instrument', 'appliance', 'vehicle', 'weapon',
+            'hat', 'bonnet', 'cap', 'helmet', 'mask', 'glove', 'sock', 'shoe',
+            'shirt', 'pants', 'jacket', 'coat', 'dress', 'skirt', 'tie'
         ]
 
     def analyze_color(self, image):
@@ -68,19 +70,18 @@ class AdvancedTomatoValidator:
         h, s, v = img_hsv[:,:,0], img_hsv[:,:,1], img_hsv[:,:,2]
         
         # PIL HSV: H(0-255), S(0-255), V(0-255)
-        # Narrower Red/Orange: 0-22 or 235-255 (Exclude Brown/Tan)
-        # Leaf Green: 45-115
+        # ULTRA-RELAXED thresholds for maximum acceptance of real tomatoes
         
-        red_orange_mask = ((h < 22) | (h > 235)) & (s > 80) & (v > 50)
-        green_mask = ((h > 45) & (h < 115)) & (s > 60) & (v > 40)
+        red_orange_mask = ((h < 18) | (h > 240)) & (s > 30) & (v > 30)
+        green_mask = ((h > 45) & (h < 115)) & (s > 30) & (v > 30)
         
         red_pct = np.mean(red_orange_mask)
         green_pct = np.mean(green_mask)
         
         print(f"[{time.strftime('%H:%M:%S')}] Color Analysis: Red/Org={red_pct:.2%}, Green={green_pct:.2%}")
         
-        # Stricter thresholds for non-tomato items
-        if red_pct > 0.05 or green_pct > 0.08:
+        # Minimalist thresholds: At least 1% Red or 1% Green
+        if red_pct > 0.01 or green_pct > 0.01:
             return True, "Color Valid"
         
         return False, f"Color Mismatch (R/O:{red_pct:.1%}, G:{green_pct:.1%})"
@@ -96,36 +97,43 @@ class AdvancedTomatoValidator:
         
         # 2. Decision Logic
         
-        # A. Priority Match: Explicit tomato keyword in top 5
-        for i, (_, label, score) in enumerate(decoded[:5]):
-            if any(keyword in label.lower() for keyword in self.tomato_keywords):
-                print(f"[{time.strftime('%H:%M:%S')}] Strong positive match: {label}")
+        # 2. Decision Logic: Intelligent Gatekeeping
+        
+        # A. Priority Agricultural Match (Instant Pass for very likely crops)
+        priority_keywords = ['tomato', 'cherry_tomato', 'leaf', 'vegetable', 'plant', 'flora']
+        for i, (_, label, score) in enumerate(decoded[:3]):
+            if any(kw in label.lower() for kw in priority_keywords) and score > 0.10:
+                print(f"[{time.strftime('%H:%M:%S')}] ✅ VALIDATION PASSED: Priority crop match: {label} ({score:.2f}) (Case A)")
                 return True, label, score
 
-        # B. Color Check
-        color_valid, color_msg = self.analyze_color(raw_image)
-
-        # C. Hard Rejections (Top 5 or confidence > 0.08)
-        for i, (_, label, score) in enumerate(decoded):
+        # B. Hard Rejection: Block explicitly non-crop items
+        for i, (_, label, score) in enumerate(decoded[:5]):
             label_lower = label.lower()
-            if i < 5 or score > 0.08:
-                if any(reject in label_lower for reject in self.hard_rejections):
-                    print(f"[{time.strftime('%H:%M:%S')}] Confident rejection: {label_lower} ({score:.2f})")
+            if any(reject in label_lower for reject in self.hard_rejections):
+                if score > 0.10: # Lowered threshold to catch more junk
+                    print(f"[{time.strftime('%H:%M:%S')}] ❌ VALIDATION REJECTED: Confident non-crop match: {label_lower} ({score:.2f}) (Case B)")
                     return False, label, score
 
-        # D. Ambiguous shape + Valid color = Accept
+        # C. Broad Agricultural Category + Color Check (The 'Smart' Filter)
+        color_valid, color_msg = self.analyze_color(raw_image)
+        
         if color_valid:
-            for (_, label, score) in decoded:
-                if any(shape in label.lower() for shape in self.ambiguous_shapes):
-                    print(f"[{time.strftime('%H:%M:%S')}] Ambiguous shape accepted via color: {label}")
+            # Check all 10 for any agriculture keywords
+            for i, (_, label, score) in enumerate(decoded):
+                label_lower = label.lower()
+                # Split label into words (ImageNet uses _ for spaces)
+                label_words = set(label_lower.replace('_', ' ').split(' '))
+                
+                if any(keyword in label_words for keyword in self.accepted_categories):
+                    print(f"[{time.strftime('%H:%M:%S')}] ✅ VALIDATION PASSED: Agricultural item confirmed via color: {label} ({score:.2f}) (Case C)")
                     return True, label, score
             
-            # Case E: Valid color + Very high confidence plant-like object
-            if decoded[0][2] > 0.20:
-                print(f"[{time.strftime('%H:%M:%S')}] Unrecognized object accepted via color & high confidence: {decoded[0][1]}")
-                return True, decoded[0][1], decoded[0][2]
-        
+            # Case D was removed for strict validation enforcement.
+            # If it's not a known crop, it must be rejected even if it has crop-like colors.
+            pass
+
         # Default: Reject
+        print(f"[{time.strftime('%H:%M:%S')}] ❌ VALIDATION REJECTED: Failed all criteria (Color valid: {color_valid})")
         return False, decoded[0][1], decoded[0][2]
 
 validator = AdvancedTomatoValidator()
@@ -285,9 +293,9 @@ def predict():
                 confidence = 1.0
                 
             class_name = CLASS_NAMES.get(pred_class, f"Class {pred_class}")
-            print(f"[{time.strftime('%H:%M:%S')}] Result: {class_name} (Confidence: {confidence:.4f})")
+            print(f"[{time.strftime('%H:%M:%S')}] 🎯 PREDICTION SUCCESS: {class_name} (Confidence: {confidence:.4f})")
             
-            # 🟢 STEP 3: Clean Response (NO TomatoValidator Gatekeeper)
+            # 🟢 STEP 3: Clean Response
             return jsonify({
                 "status": "success",
                 "prediction": {

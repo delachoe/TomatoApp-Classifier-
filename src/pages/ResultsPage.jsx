@@ -60,7 +60,7 @@ const ResultsPage = () => {
           {/* Image Preview */}
           <div className="w-full md:w-1/2 space-y-4">
             <div className="bg-white p-2 rounded-[2.5rem] shadow-[0_20px_50px_rgba(0,0,0,0.1)] border border-gray-100 overflow-hidden hover:scale-[1.02] transition-transform duration-500">
-              <img src={result.image} alt="Detection" className="w-full aspect-square object-cover rounded-[2rem]" />
+              <img src={result.imageUrl} alt="Detection" className="w-full aspect-square object-cover rounded-[2rem]" />
             </div>
             <div className="flex items-center justify-center p-4 bg-white/60 backdrop-blur-md rounded-2xl border border-gray-100 text-xs text-gray-400 shadow-sm">
               <Microscope size={14} className="mr-2" />

@@ -18,6 +18,7 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
   final ImagePicker _picker = ImagePicker();
   final ApiService _apiService = ApiService();
   bool _isUploading = false;
+  String _uploadStep = "Validating Image...";
 
   void _showHelpDialog(BuildContext context) {
     showDialog(
@@ -134,9 +135,21 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
   }
 
   Future<void> _processImage(String path, int userId) async {
-    setState(() => _isUploading = true);
+    setState(() {
+      _isUploading = true;
+      _uploadStep = "Validating Image...";
+    });
     try {
       final result = await _apiService.uploadImage(path, userId);
+      
+      // If we got here, it passed validation
+      if (mounted) {
+        setState(() => _uploadStep = "Analyzing Health...");
+      }
+      
+      // Short delay for UX
+      await Future.delayed(const Duration(milliseconds: 600));
+
       if (mounted) {
         Navigator.push(
           context,
@@ -316,7 +329,19 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
                 child: Column(
                   children: [
                     if (_isUploading)
-                      const CircularProgressIndicator(color: Color(0xFF22C55E))
+                      Column(
+                        children: [
+                          const CircularProgressIndicator(color: Color(0xFF22C55E)),
+                          const SizedBox(height: 16),
+                          Text(
+                            _uploadStep,
+                            style: const TextStyle(
+                              color: Color(0xFF16A34A),
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      )
                     else ...[
                       Container(
                         padding: const EdgeInsets.all(20),

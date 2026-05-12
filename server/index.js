@@ -7,16 +7,29 @@ const FormData = require('form-data');
 const fs = require('fs');
 const path = require('path');
 const bcrypt = require('bcryptjs');
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
 const db = require('./db');
 const ecocashService = require('./ecocash_service');
 
 const app = express();
 const port = process.env.PORT || 3000;
 
-// Middleware
+// Middleware & Security
+app.use(helmet()); // Secure HTTP headers
 app.use(cors());
 app.use(express.json());
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
+// Rate Limiting (Prevents Brute Force/DoS)
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 100, // Limit each IP to 100 requests per windowMs
+  message: { status: 'error', message: 'Too many requests, please try again later.' }
+});
+app.use('/api/', limiter); // Apply to API routes
+
+// Add CORS specifically for the uploads folder to ensure web app can load images
+app.use('/uploads', cors(), express.static(path.join(__dirname, 'uploads')));
 
 // Set up multer for file uploads with disk storage
 const storage = multer.diskStorage({
@@ -101,7 +114,7 @@ const isAdmin = async (req, res, next) => {
   }
 };
 
-// 🟢 UTILITY: Validate Password Complexity
+// ðŸŸ¢ UTILITY: Validate Password Complexity
 const validatePassword = (password) => {
   const minLength = 6;
   const hasUpper = /[A-Z]/.test(password);
@@ -212,7 +225,7 @@ app.post('/api/predict', upload.single('image'), checkAccess, async (req, res) =
     const filename = req.file.filename;
     const protocol = req.protocol;
     const host = req.get('host');
-    const imageUrl = `${protocol}://${host}/uploads/${filename}`;
+    const imageUrl = `/uploads/${filename}`;
     
     // Build form data for the ngrok service
     const form = new FormData();
@@ -238,10 +251,10 @@ app.post('/api/predict', upload.single('image'), checkAccess, async (req, res) =
     let finalResponse = {
       ...response.data,
       id: uploadId,
-      image_url: imageUrl
+      imageUrl: imageUrl
     };
 
-    // 🟢 TASK: If user is GOLD and infected, generate personal treatment plan via VA
+    // ðŸŸ¢ TASK: If user is GOLD and infected, generate personal treatment plan via VA
     const userPkgResult = await db.query('SELECT package FROM users WHERE id = $1', [userId]);
     const userPackage = userPkgResult.rows[0]?.package || 'free';
     const classification = prediction?.class_name || "Unknown";
@@ -312,28 +325,6 @@ app.post('/api/predict', upload.single('image'), checkAccess, async (req, res) =
 });
 
 // ---------------------------------------------------------
-// Chatbot Proxy
-// ---------------------------------------------------------
-app.post('/api/chat', async (req, res) => {
-  try {
-    const { user_id, message } = req.body;
-    
-    const response = await axios.post('http://127.0.0.1:5001/api/chat', {
-      user_id,
-      message
-    });
-    
-    res.json(response.data);
-  } catch (error) {
-    console.error("Chat proxy error:", error.message);
-    res.status(500).json({ 
-      status: "error", 
-      message: "Chatbot service unavailable" 
-    });
-  }
-});
-
-// ---------------------------------------------------------
 // Results & Admin Stats (Mocked for consistency)
 // ---------------------------------------------------------
 app.get('/api/results/:id', async (req, res) => {
@@ -357,14 +348,14 @@ app.get('/api/results/:id', async (req, res) => {
     const protocol = req.protocol;
     const host = req.get('host');
     
-    // Construct dynamic image URL
+    // Return relative path to be handled by client/proxy
     const imageUrl = row.image_path.startsWith('http') 
       ? row.image_path 
-      : `${protocol}://${host}/uploads/${row.image_path}`;
+      : `/uploads/${row.image_path}`;
 
     const response = {
       id: row.id,
-      image: imageUrl,
+      imageUrl: imageUrl,
       status: row.classification_result,
       confidence: (row.confidence_score * 100).toFixed(1) + "%",
       timestamp: row.created_at
@@ -383,7 +374,7 @@ app.get('/api/results/:id', async (req, res) => {
   }
 });
 
-// 🟢 PUBLIC: GET /api/pricing - Get current prices and features
+// ðŸŸ¢ PUBLIC: GET /api/pricing - Get current prices and features
 app.get('/api/pricing', async (req, res) => {
   try {
     const result = await db.query('SELECT package_name, price, features FROM pricing_plans ORDER BY price ASC');
@@ -465,6 +456,36 @@ app.delete('/api/admin/users/:id', isAdmin, async (req, res) => {
   }
 });
 
+// DELETE /api/admin/uploads/:id - Delete an upload record and its image file
+app.delete('/api/admin/uploads/:id', isAdmin, async (req, res) => {
+  const { id } = req.params;
+  try {
+    // 1. Get the image path first so we can delete the file
+    const result = await db.query('SELECT image_path FROM uploads WHERE id = $1', [id]);
+    if (result.rows.length === 0) {
+      return res.status(404).json({ status: 'error', message: 'Upload not found' });
+    }
+    
+    const imagePath = result.rows[0].image_path;
+    const fullPath = path.join(__dirname, 'uploads', imagePath);
+
+    // 2. Delete from database
+    await db.query('DELETE FROM uploads WHERE id = $1', [id]);
+
+    // 3. Delete from filesystem (non-blocking)
+    if (fs.existsSync(fullPath)) {
+      fs.unlink(fullPath, (err) => {
+        if (err) console.error(`Failed to delete image file: ${fullPath}`, err.message);
+      });
+    }
+
+    res.json({ status: 'success', message: 'Upload deleted successfully' });
+  } catch (error) {
+    console.error("Delete upload error:", error.message);
+    res.status(500).json({ status: 'error', message: 'Failed to delete upload' });
+  }
+});
+
 // GET /api/admin/uploads - View all uploaded images across platform
 app.get('/api/admin/uploads', isAdmin, async (req, res) => {
   try {
@@ -480,7 +501,7 @@ app.get('/api/admin/uploads', isAdmin, async (req, res) => {
     
     const uploads = result.rows.map(row => ({
       ...row,
-      image_url: row.image_path.startsWith('http') ? row.image_path : `${protocol}://${host}/uploads/${row.image_path}`
+      imageUrl: row.image_path.startsWith('http') ? row.image_path : `/uploads/${row.image_path}`
     }));
     
     res.json(uploads);
@@ -503,7 +524,7 @@ app.put('/api/admin/pricing', isAdmin, async (req, res) => {
   }
 });
 
-// 🟢 ADMIN: POST /api/admin/users - Create a new user account
+// ðŸŸ¢ ADMIN: POST /api/admin/users - Create a new user account
 app.post('/api/admin/users', isAdmin, async (req, res) => {
   const { name, email, password, package = 'free', role = 'user' } = req.body;
   
@@ -533,7 +554,7 @@ app.post('/api/admin/users', isAdmin, async (req, res) => {
 // User Dashboard Endpoints (Real-Time)
 // ---------------------------------------------------------
 
-// GET /api/user/:id/stats  – per-user overview stats + weekly chart
+// GET /api/user/:id/stats  â€“ per-user overview stats + weekly chart
 app.get('/api/user/:id/stats', async (req, res) => {
   const { id } = req.params;
   try {
@@ -552,7 +573,7 @@ app.get('/api/user/:id/stats', async (req, res) => {
     const healthyCount = parseInt(healthyResult.rows[0].count);
     const healthRate = totalScans > 0 ? Math.round((healthyCount / totalScans) * 100) : 0;
 
-    // Weekly data – count per day for the last 7 days
+    // Weekly data â€“ count per day for the last 7 days
     const weeklyResult = await db.query(
       `SELECT TO_CHAR(created_at, 'Dy') AS day, COUNT(*) AS count
        FROM uploads
@@ -587,7 +608,7 @@ app.get('/api/user/:id/stats', async (req, res) => {
   }
 });
 
-// GET /api/user/:id/history  – full upload history for the user
+// GET /api/user/:id/history  â€“ full upload history for the user
 app.get('/api/user/:id/history', async (req, res) => {
   const { id } = req.params;
   try {
@@ -610,7 +631,7 @@ app.get('/api/user/:id/history', async (req, res) => {
       date: row.created_at,
       imageUrl: row.image_path.startsWith('http')
         ? row.image_path
-        : `${protocol}://${host}/uploads/${row.image_path}`,
+        : `/uploads/${row.image_path}`,
     }));
 
     res.json(history);
@@ -620,7 +641,7 @@ app.get('/api/user/:id/history', async (req, res) => {
   }
 });
 
-// GET /api/user/:id  – fetch full user profile
+// GET /api/user/:id  â€“ fetch full user profile
 app.get('/api/user/:id', async (req, res) => {
   const { id } = req.params;
   try {
@@ -636,7 +657,7 @@ app.get('/api/user/:id', async (req, res) => {
   }
 });
 
-// PUT /api/user/:id/profile  – update user name (and optionally password)
+// PUT /api/user/:id/profile  â€“ update user name (and optionally password)
 app.put('/api/user/:id/profile', async (req, res) => {
   const { id } = req.params;
   const { name, password } = req.body;
@@ -665,7 +686,7 @@ app.put('/api/user/:id/profile', async (req, res) => {
   }
 });
 
-// 🟢 CHATBOT PROXY: Forward messages to the Flask chatbot service
+// ðŸŸ¢ CHATBOT PROXY: Forward messages to the Flask chatbot service
 app.post('/api/chat', async (req, res) => {
   try {
     const { user_id, message } = req.body;
@@ -686,9 +707,41 @@ app.post('/api/chat', async (req, res) => {
   }
 });
 
-app.listen(port, '0.0.0.0', () => {
-  console.log(`Shared Backend running on all interfaces at http://0.0.0.0:${port}`);
+// ---------------------------------------------------------
+// Monitoring & Lifecycle
+// ---------------------------------------------------------
+
+// Health Check (Used by Docker/Kubernetes)
+app.get('/health', (req, res) => {
+  res.status(200).json({ 
+    status: 'up', 
+    timestamp: new Date().toISOString(),
+    environment: process.env.NODE_ENV || 'development'
+  });
 });
+
+const server = app.listen(port, '0.0.0.0', () => {
+  console.log(`🚀 Shared Backend running on all interfaces at http://0.0.0.0:${port}`);
+});
+
+// Graceful Shutdown (Protects DB connections)
+const gracefulShutdown = () => {
+  console.log('🛑 Received kill signal, shutting down gracefully...');
+  server.close(async () => {
+    console.log('HTTP server closed.');
+    try {
+      await db.pool.end();
+      console.log('Database pool closed.');
+      process.exit(0);
+    } catch (err) {
+      console.error('Error closing database pool:', err.message);
+      process.exit(1);
+    }
+  });
+};
+
+process.on('SIGTERM', gracefulShutdown);
+process.on('SIGINT', gracefulShutdown);
 
 // ---------------------------------------------------------
 // EcoCash Payment Gateway Endpoints
@@ -732,3 +785,4 @@ app.get('/api/payments/status/:userId', async (req, res) => {
     res.status(500).json({ status: "error", message: "Failed to check status" });
   }
 });
+module.exports = app;
